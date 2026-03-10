@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>VinCruz TV Pro | Muadh Abu Sbi'</title>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0/css/all.min.css">
+    <script src="https://www.gstatic.com/firebasejs/9.1.3/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/9.1.3/firebase-database-compat.js"></script>
+    <style>
+        :root { --primary: #00d2ff; --bg: #0b0f19; --sidebar-w: 70px; }
+        body { margin: 0; background: var(--bg); color: white; font-family: 'Segoe UI', sans-serif; display: flex; height: 100vh; overflow: hidden; }
+        
+        /* شاشة الدخول */
+        #login-screen { position: fixed; inset: 0; background: var(--bg); z-index: 3000; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; }
+        #login-screen input { padding: 12px; border-radius: 8px; border: 1px solid var(--primary); background: transparent; color: white; text-align: center; outline: none; }
+        #login-screen button { padding: 10px 30px; border-radius: 8px; border: none; background: var(--primary); cursor: pointer; font-weight: bold; }
+
+        /* القائمة الجانبية */
+        .sidebar { width: var(--sidebar-w); background: rgba(0,0,0,0.5); display: flex; flex-direction: column; align-items: center; padding-top: 20px; border-left: 1px solid rgba(255,255,255,0.1); }
+        .nav-icon { margin-bottom: 30px; font-size: 1.5rem; color: #64748b; cursor: pointer; transition: 0.3s; }
+        .nav-icon.active { color: var(--primary); }
+
+        /* الصفحات والمحتوى */
+        .content { flex: 1; position: relative; }
+        .page { position: absolute; inset: 0; padding: 20px; overflow-y: auto; display: none; }
+        .page.active { display: block; }
+
+        /* مشغل الفيديو */
+        .player-container { background: #000; border-radius: 15px; overflow: hidden; aspect-ratio: 16/9; margin-bottom: 20px; display: none; border: 1px solid var(--primary); }
+        iframe { width: 100%; height: 100%; border: none; }
+
+        .video-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 15px; }
+        .v-card { background: rgba(255,255,255,0.05); border-radius: 10px; overflow: hidden; cursor: pointer; border: 1px solid transparent; }
+        .v-card:hover { border-color: var(--primary); transform: scale(1.02); transition: 0.2s; }
+        .v-card img { width: 100%; height: 110px; object-fit: cover; }
+
+        /* الشات */
+        .chat-box { height: 75vh; display: flex; flex-direction: column; background: rgba(0,0,0,0.2); border-radius: 15px; border: 1px solid rgba(255,255,255,0.1); }
+        #messages { flex: 1; padding: 15px; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; }
+        .msg { background: rgba(255,255,255,0.08); padding: 10px; border-radius: 10px; border-right: 3px solid var(--primary); }
+        .msg b { color: var(--primary); font-size: 0.8rem; display: block; margin-bottom: 3px; }
+        
+        .chat-input { padding: 15px; display: flex; gap: 10px; border-top: 1px solid rgba(255,255,255,0.1); }
+        .chat-input input { flex: 1; background: #1e293b; border: none; border-radius: 5px; color: white; padding: 10px; outline: none; }
+        .chat-input button { background: var(--primary); border: none; border-radius: 5px; width: 45px; cursor: pointer; color: #000; }
+
+        .logout-btn { background: #ff4757; color: white; border: none; padding: 10px 20px; border-radius: 8px; cursor: pointer; margin-top: 30px; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div id="login-screen">
+    <h1 style="color:var(--primary); margin:0;">VinCruz TV</h1>
+    <p style="color:#64748b; font-size: 0.8rem;">تطوير المطور معاذ ابوصبيع</p>
+    <input type="text" id="user-in" placeholder="أدخل اسمك للدخول...">
+    <button onclick="login()">دخول</button>
+</div>
+
+<aside class="sidebar">
+    <div class="nav-icon active" onclick="showP('home', this)"><i class="fas fa-home"></i></div>
+    <div class="nav-icon" onclick="showP('chat', this)"><i class="fas fa-comments"></i></div>
+    <div class="nav-icon" onclick="showP('settings', this)"><i class="fas fa-cog"></i></div>
+</aside>
+
+<main class="content">
+    <div id="home" class="page active">
+        <div id="player-wrap" class="player-container"><iframe id="main-player" src="" allowfullscreen></iframe></div>
+        <h3>📺 الفيديوهات المقترحة</h3>
+        <div class="video-grid" id="v-grid"></div>
+    </div>
+
+    <div id="chat" class="page">
+        <h3>💬 الدردشة المباشرة</h3>
+        <div class="chat-box">
+            <div id="messages"></div>
+            <div class="chat-input">
+                <input type="text" id="m-in" placeholder="اكتب شيئاً...">
+                <button onclick="send()"><i class="fas fa-paper-plane"></i></button>
+            </div>
+        </div>
+    </div>
+
+    <div id="settings" class="page" style="text-align: center; padding-top: 50px;">
+        <i class="fas fa-user-circle" style="font-size: 4rem; color: var(--primary); margin-bottom: 10px;"></i>
+        <h3>الملف الشخصي</h3>
+        <p>مرحباً بك: <span id="user-display" style="color:var(--primary); font-weight:bold;"></span></p>
+        <button class="logout-btn" onclick="logout()">تسجيل الخروج</button>
+    </div>
+</main>
+
+<script>
+    // 1. نظام الدخول والخروج
+    let uName = localStorage.getItem('vincruz_user');
+    if(uName) {
+        document.getElementById('login-screen').style.display = 'none';
+        document.getElementById('user-display').innerText = uName;
+    }
+
+    function login() {
+        const n = document.getElementById('user-in').value;
+        if(n.trim()) { localStorage.setItem('vincruz_user', n); location.reload(); }
+    }
+
+    function logout() {
+        localStorage.removeItem('vincruz_user');
+        location.reload();
+    }
+
+    // 2. التنقل بين الصفحات
+    function showP(id, el) {
+        document.querySelectorAll('.page').forEach(p => p.classList.remove('active'));
+        document.getElementById(id).classList.add('active');
+        document.querySelectorAll('.nav-icon').forEach(i => i.classList.remove('active'));
+        el.classList.add('active');
+    }
+
+    // 3. إعدادات Firebase واليوتيوب
+    const API = 'AIzaSyBAjStlSJ_3JP5PkiH2ldjAEXAF69TUzGM';
+    const conf = { databaseURL: "https://vincruz-tv-36930-default-rtdb.firebaseio.com" };
+    firebase.initializeApp(conf);
+    const db = firebase.database();
+
+    // جلب فيديوهات القناة
+    async function loadVids() {
+        const res = await fetch(`https://www.googleapis.com/youtube/v3/search?key=${API}&channelId=UCeJ3gVaXSHQlkXu3IAu8inw&part=snippet&order=date&maxResults=10&type=video`);
+        const d = await res.json();
+        const g = document.getElementById('v-grid');
+        d.items.forEach(v => {
+            g.innerHTML += `
+                <div class="v-card" onclick="play('${v.id.videoId}')">
+                    <img src="${v.snippet.thumbnails.high.url}">
+                    <div style="padding:8px; font-size:0.75rem;">${v.snippet.title}</div>
+                </div>`;
+        });
+    }
+
+    function play(id) {
+        document.getElementById('player-wrap').style.display = 'block';
+        document.getElementById('main-player').src = `https://www.youtube.com/embed/${id}?autoplay=1`;
+        document.getElementById('home').scrollTop = 0;
+    }
+
+    // 4. نظام الشات المباشر
+    function send() {
+        const i = document.getElementById('m-in');
+        if(i.value.trim() && uName){
+            db.ref('chat_main').push({ user: uName, text: i.value.trim() });
+            i.value = "";
+        }
+    }
+
+    db.ref('chat_main').on('child_added', (s) => {
+        const data = s.val();
+        const msgDiv = document.getElementById('messages');
+        msgDiv.innerHTML += `<div class="msg"><b>${data.user}</b>${data.text}</div>`;
+        msgDiv.scrollTop = msgDiv.scrollHeight;
+    });
+
+    loadVids();
+</script>
+</body>
+  </html>
+  
